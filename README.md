@@ -32,6 +32,7 @@ The examples in this repository:
 - **mint-lock**: Demonstrates token minting, including minting authorization
 - **modular_account**: A custom account contract that uses CAP-71 auth delegation to forward `__check_auth` to registered delegate signers
 - **other_custom_types**: The smart contract implements types, including custom types
+- **post_quantum_account**: A custom account contract whose authorization is a single ML-DSA post quantum signature, verified with the CAP-0087 host function
 - **privacy-pools**: A prototype for Privacy Pools for Soroban.
 - **simple_account**: A minimal example of an account contract, owned by a single ed25519 public key
 - **single_offer**: This contract implements trading of one token pair between one seller and multiple buyers
