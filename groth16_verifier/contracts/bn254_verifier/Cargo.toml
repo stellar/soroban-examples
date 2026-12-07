@@ -10,10 +10,10 @@ crate-type = ["lib", "cdylib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = "30.0.0"
+soroban-sdk = "30"
 
 [dev-dependencies]
-soroban-sdk = { version = "30.0.0", features = ["testutils"] }
+soroban-sdk = { version = "30", features = ["testutils"] }
 ark-bn254 = "0.6"
 ark-ff = "0.6"
 serde = { version = "1", features = ["derive"] }
