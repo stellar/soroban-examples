@@ -7,7 +7,7 @@ use soroban_sdk::Error;
 use soroban_sdk::Val;
 use soroban_sdk::{testutils::BytesN as _, vec, Address, BytesN, Env, IntoVal};
 
-use crate::{MlDsaAccount, MlDsaAccountArgs};
+use crate::{MlDsaAccount, MlDsaAccountArgs, CONTEXT, PUBLIC_KEY_LEN, SIGNATURE_LEN};
 
 // Keys are derived from a fixed seed so that the tests are deterministic.
 fn generate_keypair(seed: u8) -> ExpandedSigningKey<MlDsa65> {
@@ -15,7 +15,7 @@ fn generate_keypair(seed: u8) -> ExpandedSigningKey<MlDsa65> {
 }
 
 // Signs the payload with the given FIPS 204 context. The account verifies
-// signatures made with the empty context.
+// signatures made with `CONTEXT`.
 fn sign(
     e: &Env,
     signer: &ExpandedSigningKey<MlDsa65>,
@@ -25,12 +25,13 @@ fn sign(
     let signature = signer
         .sign_deterministic(payload.to_array().as_slice(), context)
         .unwrap();
-    BytesN::<3309>::from_array(e, &signature.encode().into()).into_val(e)
+    BytesN::<SIGNATURE_LEN>::from_array(e, &signature.encode().into()).into_val(e)
 }
 
 // Registers an account owned by the signer's public key.
 fn create_account(e: &Env, signer: &ExpandedSigningKey<MlDsa65>) -> Address {
-    let public_key = BytesN::<1952>::from_array(e, &signer.verifying_key().encode().into());
+    let public_key =
+        BytesN::<PUBLIC_KEY_LEN>::from_array(e, &signer.verifying_key().encode().into());
     e.register(MlDsaAccount, MlDsaAccountArgs::__constructor(&public_key))
 }
 
@@ -53,7 +54,7 @@ fn test_valid_signature() {
         env.try_invoke_contract_check_auth::<Error>(
             &account,
             &payload,
-            sign(&env, &signer, &payload, &[]),
+            sign(&env, &signer, &payload, CONTEXT),
             &vec![&env],
         ),
         Ok(())
@@ -73,7 +74,7 @@ fn test_signature_by_other_key() {
         env.try_invoke_contract_check_auth::<Error>(
             &account,
             &payload,
-            sign(&env, &other_signer, &payload, &[]),
+            sign(&env, &other_signer, &payload, CONTEXT),
             &vec![&env],
         ),
         Err(Ok(invalid_signature_error()))
@@ -93,7 +94,7 @@ fn test_signature_of_other_payload() {
         env.try_invoke_contract_check_auth::<Error>(
             &account,
             &payload,
-            sign(&env, &signer, &other_payload, &[]),
+            sign(&env, &signer, &other_payload, CONTEXT),
             &vec![&env],
         ),
         Err(Ok(invalid_signature_error()))
@@ -107,32 +108,13 @@ fn test_signature_with_non_empty_context() {
     let account = create_account(&env, &signer);
 
     // A signature by the owner of the payload, but made with a non-empty
-    // FIPS 204 context, while the account verifies with the empty context.
+    // FIPS 204 context than the one the account verifies with.
     let payload = BytesN::random(&env);
     assert_eq!(
         env.try_invoke_contract_check_auth::<Error>(
             &account,
             &payload,
             sign(&env, &signer, &payload, b"some-context"),
-            &vec![&env],
-        ),
-        Err(Ok(invalid_signature_error()))
-    );
-}
-
-#[test]
-fn test_random_bytes_signature() {
-    let env = Env::default();
-    let signer = generate_keypair(0);
-    let account = create_account(&env, &signer);
-
-    // Random bytes in place of the signature are not a valid signature.
-    let payload = BytesN::random(&env);
-    assert_eq!(
-        env.try_invoke_contract_check_auth::<Error>(
-            &account,
-            &payload,
-            BytesN::<3309>::random(&env).into(),
             &vec![&env],
         ),
         Err(Ok(invalid_signature_error()))

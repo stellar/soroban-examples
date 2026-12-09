@@ -18,6 +18,17 @@ use soroban_sdk::{
     Bytes, BytesN, Env, Error, Vec,
 };
 
+// Size in bytes of an encoded ML-DSA-65 public key (FIPS 204).
+pub const PUBLIC_KEY_LEN: usize = 1952;
+// Size in bytes of an encoded ML-DSA-65 signature (FIPS 204).
+pub const SIGNATURE_LEN: usize = 3309;
+
+// FIPS 204 context string the owner signs with. The context provides domain
+// separation: a signature made under one context does not verify under
+// another. This account uses the empty context, the default used by most
+// signers. Set it to an application-specific value to bind signatures to it.
+pub const CONTEXT: &[u8] = b"";
+
 #[derive(Clone)]
 #[contracttype]
 pub enum DataKey {
@@ -27,15 +38,14 @@ pub enum DataKey {
 #[contractimpl]
 impl MlDsaAccount {
     // Initialize the contract with the ML-DSA-65 public key as the owner.
-    // An encoded ML-DSA-65 public key is 1952 bytes.
-    pub fn __constructor(env: Env, public_key: BytesN<1952>) {
+    pub fn __constructor(env: Env, public_key: BytesN<PUBLIC_KEY_LEN>) {
         env.storage().instance().set(&DataKey::Owner, &public_key);
     }
 }
 
 #[contractimpl]
 impl CustomAccountInterface for MlDsaAccount {
-    type Signature = BytesN<3309>;
+    type Signature = BytesN<SIGNATURE_LEN>;
     type Error = Error;
 
     // This is the 'entry point' of the account contract and every account
@@ -54,7 +64,7 @@ impl CustomAccountInterface for MlDsaAccount {
     //
     // In this example `__check_auth` only verifies the signature: a pure (not
     // pre-hashed) ML-DSA-65 signature over the raw 32-byte `signature_payload`
-    // with an empty context.
+    // with `CONTEXT`.
     //
     // Note, that `__check_auth` function shouldn't call `require_auth` on the
     // contract's own address in order to avoid infinite recursion.
@@ -65,14 +75,10 @@ impl CustomAccountInterface for MlDsaAccount {
         signature: Self::Signature,
         _auth_contexts: Vec<Context>,
     ) -> Result<(), Self::Error> {
-        let public_key: BytesN<1952> = env
-            .storage()
-            .instance()
-            .get::<_, BytesN<1952>>(&DataKey::Owner)
-            .unwrap();
-        // Empty FIPS 204 context, the default used by most signers. A
-        // signature made with any other context does not verify.
-        let context = Bytes::new(&env);
+        let public_key: BytesN<PUBLIC_KEY_LEN> =
+            env.storage().instance().get(&DataKey::Owner).unwrap();
+        // A signature made with any other context does not verify.
+        let context = Bytes::from_slice(&env, CONTEXT);
         // Panics if the signature is not valid, which fails the authorization.
         env.crypto()
             .ml_dsa_65_verify(&public_key, &signature_payload.into(), &signature, &context);
