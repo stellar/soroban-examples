@@ -10,7 +10,7 @@ use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractimpl, contracttype,
     crypto::Hash,
-    symbol_short, Address, BytesN, Env, Map, Symbol, TryIntoVal, Vec,
+    panic_with_error, symbol_short, Address, BytesN, Env, Map, Symbol, TryIntoVal, Vec,
 };
 #[contract]
 struct AccountContract;
@@ -38,6 +38,7 @@ pub enum AccError {
     NegativeAmount = 2,
     BadSignatureOrder = 3,
     UnknownSigner = 4,
+    NoSigners = 5,
 }
 
 const TRANSFER_FN: Symbol = symbol_short!("transfer");
@@ -48,14 +49,25 @@ const BURN_FN: Symbol = symbol_short!("burn");
 impl AccountContract {
     // Initialize the contract with a list of ed25519 public key ('signers').
     pub fn __constructor(env: Env, signers: Vec<BytesN<32>>) {
-        // In reality this would need some additional validation on signers
-        // (deduplication etc.).
+        // An account without signers could never be authenticated, so
+        // `__check_auth` would have nothing to verify. Refuse to create it.
+        if signers.is_empty() {
+            panic_with_error!(&env, AccError::NoSigners);
+        }
+        // Count only the distinct signers: `__check_auth` requires the
+        // signatures to have unique public keys, so counting a duplicate key
+        // twice would make it impossible for 'every signer' to sign.
+        let mut signer_cnt: u32 = 0;
         for signer in signers.iter() {
-            env.storage().instance().set(&DataKey::Signer(signer), &());
+            let key = DataKey::Signer(signer);
+            if !env.storage().instance().has(&key) {
+                env.storage().instance().set(&key, &());
+                signer_cnt += 1;
+            }
         }
         env.storage()
             .instance()
-            .set(&DataKey::SignerCnt, &signers.len());
+            .set(&DataKey::SignerCnt, &signer_cnt);
     }
 
     // Adds a limit on any token transfers that aren't signed by every signer.
@@ -148,6 +160,12 @@ fn authenticate(
     signature_payload: &Hash<32>,
     signatures: &Vec<AccSignature>,
 ) -> Result<(), AccError> {
+    // At least one signature is always required. Without this check an empty
+    // signature list would pass authentication and authorize everything that
+    // the policy allows for less than all the signers.
+    if signatures.is_empty() {
+        return Err(AccError::NotEnoughSigners);
+    }
     for i in 0..signatures.len() {
         let signature = signatures.get_unchecked(i);
         if i > 0 {
@@ -220,12 +238,18 @@ fn verify_authorization_policy(
 
     // 'None' means that the contract is outside of the policy.
     if let Some(spend_left) = spend_left {
-        // 'amount' is the third argument in both `approve` and `transfer`.
+        // 'amount' is the third argument in both `approve` and `transfer`,
+        // and the second argument in `burn`.
         // If the contract has a different signature, it's safer to panic
         // here, as it's expected to have the standard interface.
+        let amount_idx = if contract_context.fn_name == BURN_FN {
+            1
+        } else {
+            2
+        };
         let spent: i128 = contract_context
             .args
-            .get(2)
+            .get(amount_idx)
             .unwrap()
             .try_into_val(env)
             .unwrap();
