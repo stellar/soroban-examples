@@ -10,7 +10,7 @@ use soroban_sdk::{
     auth::{Context, CustomAccountInterface},
     contract, contracterror, contractimpl, contracttype,
     crypto::Hash,
-    panic_with_error, symbol_short, Address, BytesN, Env, Map, Symbol, TryIntoVal, Vec,
+    symbol_short, Address, BytesN, Env, Map, Symbol, TryIntoVal, Vec,
 };
 #[contract]
 struct AccountContract;
@@ -48,26 +48,27 @@ const BURN_FN: Symbol = symbol_short!("burn");
 #[contractimpl]
 impl AccountContract {
     // Initialize the contract with a list of ed25519 public key ('signers').
-    pub fn __constructor(env: Env, signers: Vec<BytesN<32>>) {
+    pub fn __constructor(env: Env, signers: Vec<BytesN<32>>) -> Result<(), AccError> {
         // An account without signers could never be authenticated, so
         // `__check_auth` would have nothing to verify. Refuse to create it.
         if signers.is_empty() {
-            panic_with_error!(&env, AccError::NoSigners);
+            return Err(AccError::NoSigners);
         }
         // Count only the distinct signers: `__check_auth` requires the
         // signatures to have unique public keys, so counting a duplicate key
         // twice would make it impossible for 'every signer' to sign.
-        let mut signer_cnt: u32 = 0;
+        let mut signer_count: u32 = 0;
         for signer in signers.iter() {
             let key = DataKey::Signer(signer);
             if !env.storage().instance().has(&key) {
                 env.storage().instance().set(&key, &());
-                signer_cnt += 1;
+                signer_count += 1;
             }
         }
         env.storage()
             .instance()
-            .set(&DataKey::SignerCnt, &signer_cnt);
+            .set(&DataKey::SignerCnt, &signer_count);
+        Ok(())
     }
 
     // Adds a limit on any token transfers that aren't signed by every signer.
