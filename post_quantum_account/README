@@ -1,0 +1,13 @@
+# Post Quantum Account
+
+A custom account contract whose authorization is a single ML-DSA signature.
+
+It uses the ML-DSA-65 verification host function from CAP-0087 (FIPS 204, the
+NIST module lattice digital signature standard), so the account stays secure
+against an adversary with a capable quantum computer, unlike Ed25519 or ECDSA
+accounts. The contract stores an ML-DSA-65 verifying key at construction and
+`__check_auth` verifies the signature over the authorization payload with the
+pure ML-DSA.Verify interface and an empty context.
+
+WARNING it is intended for demonstration purpose only. It is not security
+audited and not safe to use in production.
