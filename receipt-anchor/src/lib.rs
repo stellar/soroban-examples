@@ -133,14 +133,26 @@ impl ReceiptAnchor {
     /// is no partial credit and no error to ignore.
     pub fn verify(env: Env, receipt: Receipt, args: Vec<Val>, result: Val) -> bool {
         let expected = Self::commitment(
-            env,
+            env.clone(),
             receipt.target.clone(),
             receipt.fn_name.clone(),
             args,
             result,
             receipt.ledger,
         );
-        expected == receipt.commitment
+        // Internal consistency: the stored component hashes must themselves
+        // reproduce the stored commitment. Without this check, a receipt
+        // whose args_hash/result_hash fields were altered (commitment left
+        // intact) would still verify against matching args/result.
+        let from_stored = Self::commit_parts(
+            &env,
+            receipt.target.clone(),
+            receipt.fn_name.clone(),
+            receipt.args_hash.clone(),
+            receipt.result_hash.clone(),
+            receipt.ledger,
+        );
+        expected == receipt.commitment && from_stored == receipt.commitment
     }
 
     /// How many receipts an address has anchored.

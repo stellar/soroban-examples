@@ -1,6 +1,8 @@
 #![cfg(test)]
 use crate::{Receipt, ReceiptAnchor, ReceiptAnchorClient};
-use soroban_sdk::{symbol_short, testutils::Address as _, Address, Env, IntoVal, Val, Vec};
+use soroban_sdk::{
+    symbol_short, testutils::Address as _, Address, BytesN, Env, IntoVal, Val, Vec,
+};
 
 fn setup(env: &Env) -> (ReceiptAnchorClient<'_>, Address, Address) {
     env.mock_all_auths();
@@ -171,6 +173,38 @@ fn verify_rejects_a_different_target() {
         ..stored
     };
     assert!(!client.verify(&renamed, &args, &result));
+}
+
+#[test]
+fn verify_rejects_tampered_component_hashes() {
+    let env = Env::default();
+    let (client, caller, target) = setup(&env);
+    let args = call_args(&env, 100, 42);
+    let result = result_val(&env, 7);
+
+    client.anchor(
+        &caller,
+        &target,
+        &symbol_short!("swap"),
+        &args,
+        &result,
+        &99,
+    );
+    let stored = client.receipt(&caller, &0u32).unwrap();
+
+    // The commitment itself is untouched; only a stored component hash is
+    // forged. The receipt no longer describes one coherent invocation.
+    let forged_args = Receipt {
+        args_hash: BytesN::from_array(&env, &[9u8; 32]),
+        ..stored.clone()
+    };
+    assert!(!client.verify(&forged_args, &args, &result));
+
+    let forged_result = Receipt {
+        result_hash: BytesN::from_array(&env, &[7u8; 32]),
+        ..stored
+    };
+    assert!(!client.verify(&forged_result, &args, &result));
 }
 
 #[test]
