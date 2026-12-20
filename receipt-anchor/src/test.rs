@@ -1,8 +1,6 @@
 #![cfg(test)]
 use crate::{Receipt, ReceiptAnchor, ReceiptAnchorClient};
-use soroban_sdk::{
-    symbol_short, testutils::Address as _, Address, BytesN, Env, IntoVal, Val, Vec,
-};
+use soroban_sdk::{symbol_short, testutils::Address as _, Address, BytesN, Env, IntoVal, Val, Vec};
 
 fn setup(env: &Env) -> (ReceiptAnchorClient<'_>, Address, Address) {
     env.mock_all_auths();

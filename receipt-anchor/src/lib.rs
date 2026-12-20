@@ -78,7 +78,7 @@ impl ReceiptAnchor {
     ) -> BytesN<32> {
         caller.require_auth();
 
-        let args_hash = Self::hash_xdr(&env, args.clone());
+        let args_hash = Self::hash_xdr(&env, args);
         let result_hash = Self::hash_xdr(&env, result);
         let commitment = Self::commit_parts(
             &env,
